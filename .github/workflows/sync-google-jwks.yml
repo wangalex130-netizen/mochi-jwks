@@ -1,0 +1,28 @@
+name: sync-google-jwks
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-google-jwks.yml'
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Google JWKS
+        run: |
+          mkdir -p ops
+          curl -fsSL --retry 3 --max-time 30 -o /tmp/jwks.json https://www.googleapis.com/oauth2/v3/certs
+          python3 -c "import json;d=json.load(open('/tmp/jwks.json'));assert d.get('keys'),'empty keys';open('ops/google_jwks.json','w').write(json.dumps(d,indent=1,sort_keys=True))"
+          python3 -c "import json;d=json.load(open('ops/google_jwks.json'));print('kids:',[k.get('kid') for k in d['keys']])"
+      - name: Commit if changed
+        run: |
+          git config user.name mochi-jwks-bot
+          git config user.email jwks-bot@users.noreply.github.com
+          git add ops/google_jwks.json
+          git diff --cached --quiet || git commit -m "chore(jwks): sync Google certs"
+          git push
